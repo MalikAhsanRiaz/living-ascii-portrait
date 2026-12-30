@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Living ASCII Portrait</title>
+<style>
+  :root{
+    --bg:#07090f; --panel:#10141f; --panel2:#161c2b; --text:#eef2ff; --muted:#98a2bd;
+    --accent:#ff3b57; --accent2:#ffb35c; --border:#26304a; --input:#0b0f18;
+  }
+  body.light{
+    --bg:#eef0f6; --panel:#ffffff; --panel2:#f4f6fc; --text:#17203a; --muted:#5d6884;
+    --accent:#d81f43; --accent2:#c46a00; --border:#d5dbea; --input:#f7f8fc;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .app{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:100vh}
+  .stage{position:relative;display:flex;flex-direction:column;min-width:0}
+  header{padding:18px 22px 8px;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+  h1{font-size:clamp(22px,3vw,36px);margin:0;letter-spacing:-.02em}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--muted);margin-top:5px;font-size:14px;line-height:1.45;max-width:680px}
+  .badge{white-space:nowrap;border:1px solid var(--border);background:var(--panel);color:var(--muted);
+    padding:7px 10px;border-radius:999px;font-size:12px}
+  .canvas-wrap{position:relative;flex:1;margin:10px 18px 18px;border:1px solid var(--border);
+    border-radius:22px;overflow:hidden;background:#05070c;min-height:520px;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+  body.light .canvas-wrap{background:#fbfcff;box-shadow:0 24px 60px rgba(30,40,80,.14)}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+  .drop-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);pointer-events:none;
+    background:rgba(8,10,18,.72);color:#fff;border:1px solid rgba(255,255,255,.18);
+    padding:8px 13px;border-radius:999px;font-size:13px;backdrop-filter:blur(8px)}
+  body.light .drop-hint{background:rgba(255,255,255,.82);color:#17203a;border-color:rgba(20,30,60,.14)}
+  .canvas-wrap.dragging{outline:3px dashed var(--accent);outline-offset:-12px}
+  aside{background:var(--panel);border-left:1px solid var(--border);padding:18px;overflow:auto;max-height:100vh}
+  aside h2{font-size:15px;margin:20px 0 10px;letter-spacing:.04em;text-transform:uppercase}
+  aside h2:first-child{margin-top:0}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button,.file-btn{appearance:none;border:1px solid var(--border);background:var(--panel2);color:var(--text);
+    border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;cursor:pointer;text-align:center}
+  button:hover,.file-btn:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .file-btn{flex:1}
+  input[type=file]{display:none}
+  .control{margin:11px 0}
+  .control label{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted);margin-bottom:5px}
+  .control output{color:var(--text);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .note{font-size:13px;line-height:1.55;color:var(--muted);background:var(--input);
+    border:1px solid var(--border);border-radius:14px;padding:11px 12px}
+  .status{font-size:13px;color:var(--accent2);min-height:20px;margin-top:10px;line-height:1.4}
+  .steps{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:13px;line-height:1.6}
+  .steps b{color:var(--text)}
+  @media(max-width:900px){
+    .app{grid-template-columns:1fr}
+    aside{border-left:0;border-top:1px solid var(--border);max-height:none}
+    .canvas-wrap{min-height:62vh;margin:8px 12px 14px}
+    header{padding:16px 14px 4px}.badge{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage">
+    <header>
+      <div>
+        <h1>Living <span>ASCII</span> Portrait</h1>
+        <div class="sub">Choose or drop a photo. It becomes glowing text that blinks, breathes,
+        follows your cursor with its eyes, and ripples when you move or click.</div>
+      </div>
+      <div class="badge">🔒 Photo stays on your computer</div>
+    </header>
+    <section class="canvas-wrap" id="dropZone" aria-label="ASCII portrait canvas">
+      <canvas id="canvas"></canvas>
+      <div class="drop-hint" id="dropHint">Drop a photo here, or choose one →</div>
+    </section>
+  </main>
+
+  <aside>
+    <h2>Photo</h2>
+    <div class="row">
+      <label class="file-btn primary" for="fileInput" style="background:var(--accent);color:#fff;font-weight:700">Choose photo</label>
+      <input id="fileInput" type="file" accept="image/*">
+      <button id="demoBtn" type="button">Demo portrait</button>
+    </div>
+    <div class="status" id="status">Demo portrait loaded. Add your photo to make it yours.</div>
+
+    <h2>Face setup</h2>
+    <div class="row">
+      <button id="guidesBtn" type="button">Show guides</button>
+      <button id="setupBtn" type="button">Click eyes + chin</button>
+    </div>
+    <ol class="steps">
+      <li>Turn on <b>Show guides</b>.</li>
+      <li>Press <b>Click eyes + chin</b>.</li>
+      <li>Click <b>left eye</b>, <b>right eye</b>, then <b>chin</b>.</li>
+    </ol>
+    <p class="note">Regions are guide-based, not ML face detection. Good eye/chin clicks
+    make blinking, gaze, hair and breathing land in the right places.</p>
+
+    <h2>Fine tune</h2>
+    <div id="controls"></div>
+
+    <h2>Finish</h2>
+    <div class="row">
+      <button id="saveBtn" class="primary" type="button">Save frame PNG</button>
+      <button id="replayBtn" type="button">Replay reveal</button>
+      <button id="themeBtn" type="button">Light look</button>
+    </div>
+    <p class="note" style="margin-top:12px">No install, no build step, no upload. This page reads the
+    photo locally in your browser and never sends it anywhere.</p>
+  </aside>
+</div>
+
+<script>
+"use strict";
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const wrap = document.getElementById("dropZone");
+const statusEl = document.getElementById("status");
+const dropHint = document.getElementById("dropHint");
+const RAMP = " .,:;irsXA253hMHGS#9B&@";
+
+const state = {
+  image: null, imageName: "demo portrait", cells: [], cols: 0, rows: 0,
+  rect: {x:0,y:0,w:0,h:0}, guides: false, setupStep: -1,
+  // Normalized guide points inside the image.
+  eyes: [{x:.40,y:.38},{x:.60,y:.38}], chin: {x:.50,y:.68},
+  mouse: {x:.5,y:.5,inside:false}, ripples: [], revealStart: performance.now(),
+  blinkNext: performance.now()+1800, blinkStart: 0, light:false,
+  values: {detail:128, glow:65, contrast:55, face:60, eyes:85, hair:80, body:65, hands:55, wind:65, breathing:60, ripple:70}
+};
+
+const CONTROL_DEFS = [
+  ["detail","Detail (columns)",70,190,1],
+  ["glow","Glow",0,100,1],
+  ["contrast","Contrast",0,100,1],
+  ["face","Face life",0,100,1],
+  ["eyes","Eyes / gaze / blink",0,100,1],
+  ["hair","Hair movement",0,100,1],
+  ["body","Body movement",0,100,1],
+  ["hands","Hands movement",0,100,1],
+  ["wind","Wind",0,100,1],
+  ["breathing","Breathing",0,100,1],
+  ["ripple","Ripple strength",0,100,1]
+];
+
+function buildControls(){
+  const host = document.getElementById("controls");
+  for(const [key,label,min,max,step] of CONTROL_DEFS){
+    const div = document.createElement("div"); div.className="control";
+    div.innerHTML = `<label><span>${label}</span><output id="out-${key}">${state.values[key]}</output></label>
+      <input id="ctl-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${state.values[key]}">`;
+    host.appendChild(div);
+    div.querySelector("input").addEventListener("input", e=>{
+      state.values[key] = Number(e.target.value);
+      document.getElementById("out-"+key).textContent = e.target.value;
+      if(key==="detail" || key==="contrast") sampleImage();
+    });
+  }
+}
+
+function setStatus(msg){ statusEl.textContent = msg; }
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+function makeDemoPortrait(){
+  const c = document.createElement("canvas"); c.width=720; c.height=900;
+  const g = c.getContext("2d");
+  const bg = g.createLinearGradient(0,0,720,900);
+  bg.addColorStop(0,"#1b2748"); bg.addColorStop(.55,"#10182e"); bg.addColorStop(1,"#05070d");
+  g.fillStyle=bg; g.fillRect(0,0,720,900);
+  // Shoulders / coat
+  g.fillStyle="#151a26";
+  g.beginPath(); g.moveTo(105,900); g.quadraticCurveTo(130,650,285,600);
+  g.lineTo(435,600); g.quadraticCurveTo(590,650,615,900); g.closePath(); g.fill();
+  g.fillStyle="#232b3d";
+  g.beginPath(); g.moveTo(285,600); g.lineTo(360,790); g.lineTo(435,600);
+  g.lineTo(475,630); g.lineTo(360,900); g.lineTo(245,630); g.closePath(); g.fill();
+  // Neck and face
+  g.fillStyle="#c98d68"; g.fillRect(325,520,70,105);
+  const skin=g.createRadialGradient(330,330,40,360,390,260);
+  skin.addColorStop(0,"#f2c49b"); skin.addColorStop(.65,"#d99a70"); skin.addColorStop(1,"#a96a49");
+  g.fillStyle=skin;
+  g.beginPath(); g.ellipse(360,385,150,190,0,0,Math.PI*2); g.fill();
+  // Hair
+  g.fillStyle="#17110e";
+  g.beginPath(); g.ellipse(360,255,165,105,0,Math.PI,Math.PI*2);
+  g.quadraticCurveTo(515,330,492,430); g.quadraticCurveTo(470,300,410,250);
+  g.quadraticCurveTo(360,215,305,250); g.quadraticCurveTo(250,300,228,430);
+  g.quadraticCurveTo(205,325,195,255); g.closePath(); g.fill();
+  for(let i=0;i<70;i++){
+    g.strokeStyle=`rgba(70,48,34,${.25+Math.random()*.4})`; g.lineWidth=2;
+    const x=215+Math.random()*290, y=190+Math.random()*120;
+    g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(x+18,y+55,x-8,y+115); g.stroke();
+  }
+  // Beard
+  g.fillStyle="rgba(25,17,13,.92)";
+  g.beginPath(); g.ellipse(360,505,118,92,0,0,Math.PI); g.quadraticCurveTo(360,610,242,505); g.fill();
+  g.fillStyle=skin; g.beginPath(); g.ellipse(360,478,58,28,0,0,Math.PI*2); g.fill();
+  // Brows, eyes, nose, mouth
+  g.strokeStyle="#211610"; g.lineWidth=10; g.lineCap="round";
+  g.beginPath(); g.moveTo(258,340); g.quadraticCurveTo(292,326,326,340); g.stroke();
+  g.beginPath(); g.moveTo(394,340); g.quadraticCurveTo(428,326,462,340); g.stroke();
+  for(const ex of [292,428]){
+    g.fillStyle="#fff8ee"; g.beginPath(); g.ellipse(ex,372,31,15,0,0,Math.PI*2); g.fill();
+    g.fillStyle="#24150e"; g.beginPath(); g.arc(ex,372,11,0,Math.PI*2); g.fill();
+    g.fillStyle="#fff"; g.beginPath(); g.arc(ex+4,368,3.5,0,Math.PI*2); g.fill();
+  }
+  g.strokeStyle="rgba(120,66,40,.75)"; g.lineWidth=6;
+  g.beginPath(); g.moveTo(362,385); g.quadraticCurveTo(348,440,366,452); g.stroke();
+  g.strokeStyle="#7c3f35"; g.lineWidth=7;
+  g.beginPath(); g.moveTo(322,492); g.quadraticCurveTo(360,508,398,492); g.stroke();
+  // Hands hinted at lower corners
+  for(const hx of [150,570]){
+    g.fillStyle="#d99a70"; g.beginPath(); g.ellipse(hx,830,58,42,hx<360?-.4:.4,0,Math.PI*2); g.fill();
+  }
+  // Soft rim light
+  const rim=g.createLinearGradient(0,0,720,0);
+  rim.addColorStop(0,"rgba(255,59,87,.20)"); rim.addColorStop(.5,"rgba(0,0,0,0)");
+  rim.addColorStop(1,"rgba(255,179,92,.18)"); g.fillStyle=rim; g.fillRect(0,0,720,900);
+  state.eyes=[{x:292/720,y:372/900},{x:428/720,y:372/900}];
+  state.chin={x:.5,y:612/900};
+  return c;
+}
+
+function regionFor(nx,ny){
+  const [l,r]=state.eyes, chin=state.chin;
+  const eyeDist=Math.max(.05,Math.hypot(r.x-l.x,r.y-l.y));
+  const faceCx=(l.x+r.x)/2, faceCy=(l.y+r.y)/2+eyeDist*.85;
+  const faceRx=eyeDist*1.75, faceRy=Math.max(eyeDist*2.15, chin.y-faceCy+eyeDist*.4);
+  const inFace=((nx-faceCx)/faceRx)**2+((ny-faceCy)/faceRy)**2<=1;
+  const nearEye=Math.min(Math.hypot(nx-l.x,ny-l.y),Math.hypot(nx-r.x,ny-r.y))<eyeDist*.42;
+  if(nearEye) return "eyes";
+  if(ny<l.y-eyeDist*.18 && Math.abs(nx-faceCx)<faceRx*1.18 && ny>faceCy-faceRy*1.25) return "hair";
+  if(inFace) return "face";
+  if(ny>chin.y+.12 && Math.abs(nx-faceCx)>faceRx*1.25) return "hands";
+  if(ny>chin.y) return "body";
+  return "background";
+}
+
+function sampleImage(){
+  if(!state.image) return;
+  const img=state.image;
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  const cols=Math.round(state.values.detail);
+  const rows=Math.max(20,Math.round(cols*(ih/iw)*.52));
+  const off=document.createElement("canvas"); off.width=cols; off.height=rows;
+  const g=off.getContext("2d",{willReadFrequently:true});
+  g.drawImage(img,0,0,cols,rows);
+  const data=g.getImageData(0,0,cols,rows).data;
+  const contrast=.65+state.values.contrast/100*1.15;
+  state.cols=cols; state.rows=rows; state.cells=[];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const i=(y*cols+x)*4;
+    let r=data[i],gr=data[i+1],b=data[i+2];
+    r=clamp((r-128)*contrast+128,0,255); gr=clamp((gr-128)*contrast+128,0,255); b=clamp((b-128)*contrast+128,0,255);
+    const lum=(.2126*r+.7152*gr+.0722*b)/255;
+    const nx=(x+.5)/cols, ny=(y+.5)/rows;
+    state.cells.push({x,y,nx,ny,r,g:gr,b,lum,region:regionFor(nx,ny),
+      seed:Math.random()*Math.PI*2});
+  }
+  layout();
+}
+
+function layout(){
+  const box=wrap.getBoundingClientRect();
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.max(300,Math.round(box.width*dpr));
+  canvas.height=Math.max(300,Math.round(box.height*dpr));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(!state.image) return;
+  const iw=state.image.naturalWidth||state.image.width;
+  const ih=state.image.naturalHeight||state.image.height;
+  const pad=26, availW=box.width-pad*2, availH=box.height-pad*2;
+  const scale=Math.min(availW/iw,availH/ih);
+  const w=iw*scale,h=ih*scale;
+  state.rect={x:(box.width-w)/2,y:(box.height-h)/2,w,h};
+}
+window.addEventListener("resize",layout);
+
+function loadFile(file){
+  if(!file || !file.type.startsWith("image/")){ setStatus("That was not an image file. Try a JPG or PNG photo."); return; }
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+    state.image=img; state.imageName=file.name;
+    state.eyes=[{x:.40,y:.38},{x:.60,y:.38}]; state.chin={x:.50,y:.68};
+    sampleImage(); replay();
+    dropHint.textContent="Move to ripple · click for a wave · set eyes + chin in the panel";
+    setStatus(`Loaded “${file.name}” locally. Now click eyes + chin for the best life.`);
+    URL.revokeObjectURL(url);
+  };
+  img.onerror=()=>{ setStatus("Could not read that image. Try another photo."); URL.revokeObjectURL(url); };
+  img.src=url;
+}
+
+function replay(){ state.revealStart=performance.now(); }
+
+function blinkAmount(now){
+  if(now>state.blinkNext){ state.blinkStart=now; state.blinkNext=now+2200+Math.random()*3200; }
+  const t=(now-state.blinkStart)/260;
+  if(t<0||t>1) return 0;
+  return Math.sin(t*Math.PI);
+}
+
+function draw(now){
+  requestAnimationFrame(draw);
+  const box=wrap.getBoundingClientRect();
+  ctx.clearRect(0,0,box.width,box.height);
+  // Cinematic background
+  const bg=ctx.createRadialGradient(box.width/2,box.height*.42,40,box.width/2,box.height/2,Math.max(box.width,box.height)*.75);
+  if(state.light){ bg.addColorStop(0,"#ffffff"); bg.addColorStop(1,"#dfe5f2"); }
+  else { bg.addColorStop(0,"#17203a"); bg.addColorStop(.55,"#0a0e19"); bg.addColorStop(1,"#03050a"); }
+  ctx.fillStyle=bg; ctx.fillRect(0,0,box.width,box.height);
+  if(!state.cells.length) return;
+
+  const {rect}=state, v=state.values;
+  const cellW=rect.w/state.cols, cellH=rect.h/state.rows;
+  const fontSize=Math.max(5,cellH*1.18);
+  ctx.font=`700 ${fontSize}px "Cascadia Mono",Consolas,"Courier New",monospace`;
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  const reveal=clamp((now-state.revealStart)/1900,0,1);
+  const blink=blinkAmount(now)*(v.eyes/100);
+  const breath=Math.sin(now/1150)*(v.breathing/100);
+  const gazeX=state.mouse.inside?(state.mouse.x-.5)*2:Math.sin(now/2600)*.35;
+  const gazeY=state.mouse.inside?(state.mouse.y-.5)*2:Math.cos(now/3100)*.18;
+  state.ripples=state.ripples.filter(rp=>now-rp.start<1400);
+
+  for(const cell of state.cells){
+    if(cell.lum<.035 && cell.region==="background") continue;
+    const diag=(cell.nx*.65+cell.ny*.35);
+    const localReveal=clamp((reveal*1.25-diag)/.25,0,1);
+    if(localReveal<=0) continue;
+    let px=rect.x+cell.nx*rect.w, py=rect.y+cell.ny*rect.h;
+    const regionStrength=(v[cell.region]??45)/100;
+    // Breathing: body rises most, face gently follows.
+    if(cell.region==="body") py+=breath*3.2*regionStrength;
+    if(cell.region==="face"||cell.region==="eyes") py+=breath*1.15*(v.face/100);
+    if(cell.region==="hands"){ px+=Math.sin(now/900+cell.seed)*1.6*regionStrength; py+=Math.cos(now/1050+cell.seed)*1.2*regionStrength; }
+    // Hair in wind, stronger toward the top/edges.
+    if(cell.region==="hair"){
+      const lift=clamp((state.eyes[0].y-cell.ny)*3,0,1);
+      px+=(Math.sin(now/520+cell.ny*13+cell.seed)+Math.sin(now/310+cell.nx*9)*.45)
+          *3.4*(v.wind/100)*regionStrength*(.35+lift);
+      py+=Math.cos(now/640+cell.nx*11)*1.1*(v.wind/100)*regionStrength;
+    }
+    // Face micro-life.
+    if(cell.region==="face") px+=Math.sin(now/1800+cell.seed)*.45*regionStrength;
+    // Ripples from pointer movement/clicks.
+    for(const rp of state.ripples){
+      const age=(now-rp.start)/1000, dx=px-rp.x, dy=py-rp.y;
+      const dist=Math.hypot(dx,dy)||1, wave=Math.sin(dist*.055-age*11)*Math.exp(-age*2.4)*Math.exp(-dist/330);
+      px+=dx/dist*wave*rp.amp*(v.ripple/100);
+      py+=dy/dist*wave*rp.amp*(v.ripple/100);
+    }
+    let lum=cell.lum;
+    if(cell.region==="eyes") lum*=1-blink*.82;
+    const idx=clamp(Math.round(lum*(RAMP.length-1)),0,RAMP.length-1);
+    let ch=RAMP[idx];
+    if(cell.region==="eyes" && blink>.55) ch="-";
+    if(ch===" ") continue;
+    let r=cell.r,g=cell.g,b=cell.b;
+    if(state.light){ r=clamp(r*.72,0,255); g=clamp(g*.72,0,255); b=clamp(b*.78,0,255); }
+    else { const boost=1.12+v.glow/260; r=clamp(r*boost+18,0,255); g=clamp(g*boost+14,0,255); b=clamp(b*boost+22,0,255); }
+    ctx.globalAlpha=localReveal*(state.light?.92:.96);
+    ctx.shadowColor=`rgba(${r|0},${g|0},${b|0},.85)`;
+    ctx.shadowBlur=state.light?0:(v.glow/100)*9;
+    ctx.fillStyle=`rgb(${r|0},${g|0},${b|0})`;
+    ctx.fillText(ch,px,py);
+  }
+  ctx.globalAlpha=1; ctx.shadowBlur=0;
+
+  // Pupil glints that follow the cursor, closing with the blink.
+  if(reveal>.55 && v.eyes>0){
+    for(const eye of state.eyes){
+      const ex=rect.x+eye.x*rect.w+gazeX*cellW*1.15*(v.eyes/100);
+      const ey=rect.y+eye.y*rect.h+gazeY*cellH*.75*(v.eyes/100);
+      const rad=Math.max(2.2,cellW*.72)*(1-blink*.88);
+      if(rad>.4){
+        ctx.beginPath(); ctx.arc(ex,ey,rad,0,Math.PI*2);
+        ctx.fillStyle=state.light?"rgba(20,16,24,.88)":"rgba(255,244,220,.95)";
+        ctx.shadowColor="rgba(255,179,92,.95)"; ctx.shadowBlur=state.light?0:14*(v.glow/100);
+        ctx.fill(); ctx.shadowBlur=0;
+      }
+    }
+  }
+
+  if(state.guides || state.setupStep>=0) drawGuides(box);
+}
+
+function drawGuides(box){
+  const {rect}=state;
+  ctx.save();
+  ctx.strokeStyle=state.light?"rgba(216,31,67,.75)":"rgba(255,91,120,.9)";
+  ctx.lineWidth=1.4; ctx.setLineDash([6,6]);
+  ctx.strokeRect(rect.x,rect.y,rect.w,rect.h);
+  const [l,r]=state.eyes, chin=state.chin, eyeDist=Math.hypot(r.x-l.x,r.y-l.y)*rect.w;
+  ctx.beginPath();
+  ctx.ellipse(rect.x+(l.x+r.x)/2*rect.w, rect.y+((l.y+r.y)/2)*rect.h+eyeDist*.85,
+    eyeDist*1.75, Math.max(eyeDist*2.15,(chin.y-(l.y+r.y)/2)*rect.h),0,0,Math.PI*2);
+  ctx.stroke(); ctx.setLineDash([]);
+  const points=[["L eye",l],["R eye",r],["Chin",chin]];
+  ctx.font="700 12px system-ui,sans-serif"; ctx.textAlign="left";
+  points.forEach(([label,p],i)=>{
+    const x=rect.x+p.x*rect.w,y=rect.y+p.y*rect.h;
+    ctx.beginPath(); ctx.arc(x,y,state.setupStep===i?9:6,0,Math.PI*2);
+    ctx.fillStyle=state.setupStep===i?"#ffb35c":"#ff3b57"; ctx.fill();
+    ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle=state.light?"#17203a":"#fff"; ctx.fillText(label,x+11,y-8);
+  });
+  if(state.setupStep>=0){
+    ctx.font="700 15px system-ui,sans-serif"; ctx.textAlign="center";
+    ctx.fillStyle=state.light?"#17203a":"#fff";
+    ctx.fillText(["Click the LEFT eye","Click the RIGHT eye","Click the CHIN"][state.setupStep],box.width/2,30);
+  }
+  ctx.restore();
+}
+
+function pointerPos(e){
+  const box=canvas.getBoundingClientRect();
+  return {x:e.clientX-box.left,y:e.clientY-box.top,box};
+}
+let lastRipple=0;
+canvas.addEventListener("pointermove",e=>{
+  const p=pointerPos(e);
+  state.mouse={x:p.x/p.box.width,y:p.y/p.box.height,inside:true};
+  const now=performance.now();
+  if(now-lastRipple>130){
+    state.ripples.push({x:p.x,y:p.y,start:now,amp:2.6});
+    lastRipple=now;
+  }
+});
+canvas.addEventListener("pointerleave",()=>{ state.mouse.inside=false; });
+canvas.addEventListener("pointerdown",e=>{
+  const p=pointerPos(e);
+  state.ripples.push({x:p.x,y:p.y,start:performance.now(),amp:8});
+  if(state.setupStep>=0){
+    const nx=clamp((p.x-state.rect.x)/state.rect.w,0,1);
+    const ny=clamp((p.y-state.rect.y)/state.rect.h,0,1);
+    if(state.setupStep===0) state.eyes[0]={x:nx,y:ny};
+    if(state.setupStep===1) state.eyes[1]={x:nx,y:ny};
+    if(state.setupStep===2) state.chin={x:nx,y:ny};
+    state.setupStep++;
+    if(state.setupStep>2){
+      state.setupStep=-1;
+      document.getElementById("setupBtn").classList.remove("active");
+      setStatus("Face setup saved. Blink, gaze, hair and breathing now follow your guides.");
+    } else {
+      setStatus(["Click the left eye.","Click the right eye.","Click the chin."][state.setupStep]);
+    }
+    sampleImage();
+  }
+});
+
+document.getElementById("fileInput").addEventListener("change",e=>loadFile(e.target.files[0]));
+document.getElementById("demoBtn").addEventListener("click",()=>{
+  state.image=makeDemoPortrait(); state.imageName="demo portrait";
+  sampleImage(); replay(); setStatus("Demo portrait loaded. Add your photo to make it yours.");
+});
+document.getElementById("guidesBtn").addEventListener("click",e=>{
+  state.guides=!state.guides;
+  e.currentTarget.textContent=state.guides?"Hide guides":"Show guides";
+  e.currentTarget.classList.toggle("active",state.guides);
+});
+document.getElementById("setupBtn").addEventListener("click",e=>{
+  state.setupStep=0; state.guides=true;
+  document.getElementById("guidesBtn").textContent="Hide guides";
+  document.getElementById("guidesBtn").classList.add("active");
+  e.currentTarget.classList.add("active");
+  setStatus("Click the left eye on the portrait.");
+});
+document.getElementById("replayBtn").addEventListener("click",replay);
+document.getElementById("themeBtn").addEventListener("click",e=>{
+  state.light=!state.light;
+  document.body.classList.toggle("light",state.light);
+  e.currentTarget.textContent=state.light?"Dark look":"Light look";
+});
+document.getElementById("saveBtn").addEventListener("click",()=>{
+  const a=document.createElement("a");
+  a.download="living-ascii-portrait.png";
+  a.href=canvas.toDataURL("image/png");
+  a.click();
+  setStatus("Saved the current frame as living-ascii-portrait.png.");
+});
+
+for(const ev of ["dragenter","dragover"]){
+  wrap.addEventListener(ev,e=>{ e.preventDefault(); wrap.classList.add("dragging"); });
+}
+for(const ev of ["dragleave","drop"]){
+  wrap.addEventListener(ev,e=>{ e.preventDefault(); wrap.classList.remove("dragging"); });
+}
+wrap.addEventListener("drop",e=>loadFile(e.dataTransfer.files[0]));
+
+buildControls();
+state.image=makeDemoPortrait();
+sampleImage();
+replay();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
